@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Object scan</title>
+<style>
+:root{--blue:#1b2c8f;--ink:#14161c;--ok:#1f9d55;--bad:#d8361a;--go:#ffb21a}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%}body{font:17px/1.45 system-ui,Roboto,sans-serif;color:var(--ink);background:#fff}
+button{font:inherit;font-weight:600;min-height:52px;padding:10px 18px;border-radius:8px;border:0;background:#e6e8f2;color:var(--ink);touch-action:manipulation}
+button.go{background:var(--blue);color:#fff}button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+h1{font-size:32px;line-height:1.1;margin:0}h2{font-size:21px;margin:0}p{margin:0}ol{margin:0;padding-left:1.3em;display:grid;gap:8px}
+.page{max-width:640px;margin:auto;padding:28px 20px 48px;display:grid;gap:20px}.note{color:#565b69;font-size:15px}.warn{background:#fff1dc;padding:12px 14px;border-radius:8px}
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));color:#fff}
+#ui .panel{pointer-events:auto;background:#10131ee6;border-radius:12px;padding:14px;display:grid;gap:12px}
+#say{border-left:0;font-size:25px;line-height:1.2;font-weight:650;min-height:2.4em;display:flex;align-items:center;gap:14px}#say svg{flex:none;width:46px;height:46px}
+#top.ok{background:#0f6b38f0}#top.bad{background:#a82a12f0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.map{display:grid;grid-template-columns:124px 1fr;gap:14px;align-items:center}.map svg{width:124px;height:124px}
+#count{font-size:30px;font-weight:700;line-height:1}#cross{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #0008}
+#ui ul{margin:0;padding-left:1.2em}#thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}#thumbs img{width:100%;display:block;border-radius:4px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f2f6;padding:12px;border-radius:8px;font-size:13px;margin:0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<main class="page" id="home">
+  <h1>Object scan</h1>
+  <p>Walk around an object with your phone. The page tells you what to do and takes the pictures by itself.</p>
+  <ol><li>Turn on a good light.</li><li>Clear a table so you can walk all the way around it.</li><li>Plain table? Put a newspaper or towel on it.</li><li>Use an object about the size of a mug or shoe. Not shiny or clear.</li></ol>
+  <p id="support" class="warn" role="status">Checking this phone…</p>
+  <button class="go" id="start" disabled>Start scan</button>
+  <p class="note">Test version 1: live scan only. Pictures stay on this phone until you save them.</p>
+</main>
+
+<div id="ui" hidden>
+  <div class="panel" id="top"><div id="say" role="status"><span id="icon"></span><span id="msg"></span></div></div>
+  <div id="cross" hidden></div>
+  <div class="panel" id="bottom">
+    <div id="pPlace"><button class="go" id="place" style="width:100%" disabled>Place ring here</button></div>
+    <div id="pSize" hidden style="display:grid;gap:8px"><div class="two"><button id="rUp">Wider</button><button id="rDn">Narrower</button><button id="hUp">Taller</button><button id="hDn">Lower</button></div><p style="font-size:15px" id="dims"></p><div class="two"><button id="again">Move ring</button><button class="go" id="scan">Start here</button></div></div>
+    <div id="pScan" hidden><div class="map"><svg id="map" viewBox="-62 -62 124 124" role="img" aria-label="Sides scanned so far"></svg><div style="display:grid;gap:8px"><div id="count">0%</div><div style="font-size:15px" id="need"></div><button id="finish">Finish</button></div></div></div>
+    <div id="pMiss" hidden style="display:grid;gap:10px"><h2>Not finished yet</h2><div id="miss" style="font-size:16px;max-height:34vh;overflow:auto"></div><div class="two"><button class="go" id="back">Keep scanning</button><button id="stop">Stop anyway</button></div></div>
+    <div id="pDone" hidden style="display:grid;gap:10px"><h2>All sides are done</h2><p>Look at the ring. Is it still around the object?</p><button data-drift="stayed in place">Yes, it stayed</button><button data-drift="moved a little">It moved a little</button><button data-drift="moved a lot">It moved a lot</button></div>
+  </div>
+</div>
+
+<main class="page" id="result" hidden>
+  <h1 id="rTitle"></h1><p id="rText"></p>
+  <button class="go" id="zip">Save pictures (.zip)</button><p id="zipMsg" class="note" role="status"></p>
+  <h2>Check the pictures</h2><p>They should be sharp, the right way up, and any text should be readable, not mirrored.</p><div id="thumbs"></div>
+  <h2>Test report</h2><p>Copy this and paste it to Claude.</p><pre id="rep"></pre><button id="copy">Copy report</button>
+  <button id="new">Scan again</button>
+</main>
+<canvas id="gl" hidden></canvas>
+
+<script>
+{
+'use strict';
+const $ = i => document.getElementById(i), TAU = Math.PI * 2, DEG = 180 / Math.PI;
+const T = { perView: 3, sepDeg: 9, maxPics: 130, tick: 160, fillMax: 1.0, fillMin: .4, aim: .5, spin: .55, slide: .5, dark: 48, glare: .22, soft: .5, lowDeg: 8, midDeg: 38, topDeg: 68 };
+const SIDES = ['Front', 'Front right', 'Right', 'Back right', 'Back', 'Back left', 'Left', 'Front left'];
+const VIEWS = [...SIDES.map(s => s + ', from the side'), ...SIDES.map(s => s + ', from higher up'), 'Top, looking down'];
+const ICON = { left: '<path d="M30 8 12 23l18 15M12 23h28"/>', right: '<path d="m16 8 18 15-18 15M34 23H6"/>', up: '<path d="M8 30 23 12l15 18M23 12v28"/>', down: '<path d="m8 16 15 18 15-18M23 34V6"/>', ok: '<path d="m8 24 10 10 20-22"/>', stop: '<path d="M23 8v18M23 34v3"/>', look: '<circle cx="23" cy="23" r="13"/><path d="M23 4v10M23 32v10M4 23h10M32 23h10"/>' };
+let gl, prog, buf, camProg, fbo, fboTex, fboSize = '', session, space, hitSrc, binding, layer, S, bakTex;
+
+// ---------- small maths ----------
+const mul = (m, p) => [0, 1, 2, 3].map(i => m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i] * p[3]);
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = a => Math.hypot(...a), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], norm = a => { const l = len(a) || 1; return a.map(v => v / l); };
+const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) * DEG, wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+
+function fresh() { S = { stage: 'place', r: .09, h: .1, c: null, a0: 0, pics: [], n: Array(17).fill(0), rej: Array(17).fill(0), why: Array(17).fill(''), last: null, lastTick: 0, sharp: [], reasons: {}, t0: 0, t1: 0, frames: 0, lost: 0, stats: [], hit: null, cam: null, flash: 0, dir: 1, drift: 'not asked', vote: 0, prof: null, flips: 0, stopped: false, dead: false }; }
+fresh();
+const centre = () => [S.c[0], S.c[1] + S.h / 2, S.c[2]], done = i => S.n[i] >= T.perView, total = () => S.n.reduce((s, v) => s + Math.min(v, T.perView), 0) / (17 * T.perView);
+
+// ---------- which side is the phone on? ----------
+function where(p) {
+  const v = sub(p, centre()), d = len(v), el = Math.asin(v[1] / d) * DEG, az = wrap(Math.atan2(v[0], v[2]) - S.a0), k = ((Math.round(az / (TAU / 8)) % 8) + 8) % 8;
+  return { d, el, az, k, dir: norm(v), cell: el >= T.topDeg ? 16 : el >= T.midDeg ? 8 + k : k };
+}
+// what to do next, once the picture itself is fine
+function nextMove(w) {
+  if (!done(w.cell)) return w.cell === 16 ? ['Good. Move the phone a little, still looking down', 'ok'] : [S.dir > 0 ? 'Good. Keep moving slowly to the right' : 'Good. Keep moving slowly to the left', S.dir > 0 ? 'right' : 'left'];
+  const band = w.cell === 16 ? 1 : w.cell >> 3, left = b => [0, 1, 2, 3, 4, 5, 6, 7].filter(k => !done(b * 8 + k));
+  for (const b of [band, 1 - band]) { const L = left(b); if (!L.length) continue;
+    const best = L.map(k => ({ k, a: wrap(k * TAU / 8 - w.az) })).sort((x, y) => Math.abs(x.a) - Math.abs(y.a) || y.a * S.dir - x.a * S.dir)[0];
+    if (w.cell === 16) return ['Lower the phone and look at it from the side', 'down'];
+    if (b !== band) return b ? ['Now raise the phone and look down at it', 'up'] : ['Now lower the phone, almost level with it', 'down'];
+    S.dir = best.a >= 0 ? 1 : -1; return [`Walk ${S.dir > 0 ? 'right' : 'left'} to the ${SIDES[best.k].toLowerCase()} side`, S.dir > 0 ? 'right' : 'left']; }
+  return ['Hold the phone above it, looking straight down', 'up'];
+}
+function judge(w, q, view) { // first problem wins; null means the picture is good
+  const Rb = Math.hypot(S.r, S.h / 2), P = view.projectionMatrix, tan = 1 / Math.max(P[0], P[5]), fill = Rb / w.d / tan, want = Rb / (.68 * tan), cm = Math.max(5, Math.round(Math.abs(want - w.d) * 20) * 5);
+  const e = mul(P, mul(view.transform.inverse.matrix, [...centre(), 1])), x = e[0] / e[3], y = e[1] / e[3];
+  if (e[3] <= 0 || Math.abs(x) > T.aim || Math.abs(y) > T.aim) return ['aim', 'Point the phone at the object', 'look'];
+  if (fill > T.fillMax) return ['close', `Too close. Move back ${cm} cm`, 'down'];
+  if (fill < T.fillMin) return ['far', `Too far. Move closer, about ${cm} cm`, 'up'];
+  if (w.el < T.lowDeg) return ['low', 'Too low. Raise the phone a little', 'up'];
+  if (S.spin > T.spin || S.slide > T.slide) return ['fast', 'Too fast. Slow down', 'stop'];
+  if (q) { if (q.light < T.dark) return ['dark', 'Too dark. Turn on a light', 'stop']; if (q.glare > T.glare) return ['glare', 'Too bright or shiny. Move the lamp', 'stop']; const ref = [...S.sharp].sort((a, b) => a - b)[Math.floor(S.sharp.length * .7)]; if (S.sharp.length >= 8 && q.sharp < T.soft * ref) return ['blur', 'Blurry. Hold still for a moment', 'stop']; }
+  return null;
+}
+
+// ---------- WebGL ----------
+function shader(vs, fs) { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); } gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); return p; }
+function setup() {
+  gl = $('gl').getContext('webgl2', { xrCompatible: true, alpha: true, antialias: true }); if (!gl) throw Error('This browser has no WebGL 2.');
+  prog = shader('#version 300 es\nin vec3 p;uniform mat4 m;void main(){gl_Position=m*vec4(p,1.);}', '#version 300 es\nprecision mediump float;uniform vec4 c;out vec4 o;void main(){o=vec4(c.rgb*c.a,c.a);}');
+  camProg = shader('#version 300 es\nin vec3 p;uniform vec4 box;out vec2 u;void main(){u=box.xy+(p.xy*.5+.5)*box.zw;gl_Position=vec4(p.xy,0.,1.);}', '#version 300 es\nprecision highp float;uniform sampler2D t;in vec2 u;out vec4 o;void main(){o=vec4(texture(t,u).rgb,1.);}');
+  buf = gl.createBuffer(); fbo = gl.createFramebuffer(); fboTex = gl.createTexture(); fboSize = '';
+}
+function draw(verts, col, mode) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.uniform4fv(gl.getUniformLocation(prog, 'c'), col); gl.drawArrays(mode, 0, verts.length / 3); }
+function band(c, r0, r1, a0, a1, y) { const v = [], n = Math.max(3, Math.ceil((a1 - a0) / .09)); for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, s = Math.sin(a), k = Math.cos(a); v.push(c[0] + s * r0, c[1] + y, c[2] + k * r0, c[0] + s * r1, c[1] + y, c[2] + k * r1); } return v; }
+// copy a part of the camera picture (box in 0..1) into w x h pixels
+function grab(tex, box, w, h) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  if (fboSize !== w + 'x' + h) { gl.bindTexture(gl.TEXTURE_2D, fboTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0); fboSize = w + 'x' + h; }
+  gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.useProgram(camProg); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform4fv(gl.getUniformLocation(camProg, 'box'), S.vote < 0 ? [box[0], 1 - box[1], box[2], -box[3]] : box);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindTexture(gl.TEXTURE_2D, null); return px;
+}
+function quality(tex, cw, ch, view) {
+  const e = mul(view.projectionMatrix, mul(view.transform.inverse.matrix, [...centre(), 1])), N = 192, bw = Math.min(1, N / cw), bh = Math.min(1, N / ch), u = Math.max(0, Math.min(1 - bw, e[0] / e[3] * .5 + .5 - bw / 2)), v = Math.max(0, Math.min(1 - bh, e[1] / e[3] * .5 + .5 - bh / 2));
+  const a = grab(tex, [u, v, bw, bh], N, N), L = new Float32Array(N * N); let clip = 0; for (let i = 0; i < N * N; i++) { const r = a[i * 4], g = a[i * 4 + 1], b = a[i * 4 + 2]; L[i] = .299 * r + .587 * g + .114 * b; if (Math.min(r, g, b) > 249) clip++; }
+  let s = 0, m = 0; for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = y * N + x, l = 4 * L[i] - L[i - 1] - L[i + 1] - L[i - N] - L[i + N]; s += l * l; m += L[i]; } m /= (N - 2) ** 2;
+  const b = grab(tex, [0, 0, 1, 1], N, N); let t = 0; for (let i = 0; i < N * N; i++) t += .299 * b[i * 4] + .587 * b[i * 4 + 1] + .114 * b[i * 4 + 2];
+  // Which way up is the camera texture? The standard doesn't say, so compare how the picture moved with how the phone moved.
+  const row = new Float32Array(N), up = S.vote < 0 ? -1 : 1; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) row[y] += b[(y * N + x) * 4 + 1] / N; const ey = e[1] / e[3];
+  if (S.prof) { const d = Math.round((ey - S.prof.ey) / 2 * N); if (Math.abs(d) >= 3 && Math.abs(d) < 40 && S.prof.up === up) { const diff = k => { let q = 0, n = 0; for (let y = 45; y < N - 45; y++) { q += (row[y] - S.prof.row[y - k]) ** 2; n++; } return q / n; }, A = diff(d), B = diff(-d); if (Math.min(A, B) < .6 * Math.max(A, B)) { const was = S.vote < 0; S.vote = Math.max(-12, Math.min(12, S.vote + (A < B ? 1 : -1) * up)); if (was !== S.vote < 0) { S.flips++; S.sharp = []; } } } } S.prof = { row, ey, up };
+  return { sharp: Math.sqrt(s) / N / Math.max(12, m), light: t / (N * N), glare: clip / (N * N) };
+}
+function keep(tex, cw, ch, view, w, q) {
+  const px = grab(tex, [0, 0, 1, 1], cw, ch), c = document.createElement('canvas'); c.width = cw; c.height = ch; const x = c.getContext('2d'), im = x.createImageData(cw, ch); for (let y = 0; y < ch; y++) im.data.set(px.subarray((ch - 1 - y) * cw * 4, (ch - y) * cw * 4), y * cw * 4); x.putImageData(im, 0, 0);
+  const P = view.projectionMatrix, pic = { view: w.cell, dir: w.dir, name: `${String(S.pics.length + 1).padStart(3, '0')}.jpg`, w: cw, h: ch, fx: P[0] * cw / 2, fy: P[5] * ch / 2, cx: (1 - P[8]) * cw / 2, cy: (1 + P[9]) * ch / 2, flipped: S.vote < 0, pose: Array.from(view.transform.matrix), sharp: q.sharp, light: q.light, blob: null }; S.pics.push(pic); const mine = S; c.toBlob(b => { pic.blob = b; if (!b) mine.badBlob = 1; c.width = 1; }, 'image/jpeg', .93);
+}
+
+// ---------- every frame ----------
+function frame(t, f) {
+  if (!session) return; session.requestAnimationFrame(frame); S.frames++; const pose = f.getViewerPose(space); gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (!pose || pose.emulatedPosition) { S.lost++; if (S.stage === 'scan' || S.stage === 'place') tell('I lost track. Point at the table and move slowly', 'stop', 'bad'); S.last = null; return; }
+  const view = pose.views[0], m = view.transform.matrix, p = [m[12], m[13], m[14]], fwd = [-m[8], -m[9], -m[10]];
+  if (S.last && t > S.last.t) { const dt = (t - S.last.t) / 1000, d = S.c ? Math.max(.15, len(sub(p, centre()))) : 1, a = angle(fwd, S.last.fwd) / DEG / dt, v = len(sub(p, S.last.p)) / dt / d, k = Math.min(1, dt * 9); S.spin = (S.spin || 0) * (1 - k) + a * k; S.slide = (S.slide || 0) * (1 - k) + v * k; } S.last = { t, p, fwd };
+  let ring = S.c;
+  if (S.stage === 'place') { const h = hitSrc && f.getHitTestResults(hitSrc)[0], hp = h && h.getPose(space), hm = hp && hp.transform.matrix; S.hit = hm && hm[5] > .9 ? [hm[12], hm[13], hm[14]] : null; $('place').disabled = !S.hit; tell(S.hit ? 'Aim at an empty spot on the table' : 'Move the phone slowly over the table', 'look', ''); ring = S.hit; }
+  if (S.stage === 'scan') scan(t, view, p);
+  if (S.stage === 'size' && t - S.lastTick >= T.tick) { S.lastTick = t; const cam = view.camera, tex = cam && binding.getCameraImage(cam); if (tex) quality(tex, cam.width, cam.height, view); }
+  if (ring) scene(view, ring);
+}
+function scan(t, view, p) {
+  const w = where(p); S.cell = w.cell; let bad = judge(w, S.q, view);
+  if (t - S.lastTick >= T.tick) {
+    S.lastTick = t; const cam = view.camera; if (cam && binding.getCameraImage) { const tex = binding.getCameraImage(cam); if (tex) { S.cam = [cam.width, cam.height]; S.q = quality(tex, cam.width, cam.height, view); bad = judge(w, S.q, view); if (!bad || bad[0] === 'blur') { S.sharp.push(S.q.sharp); if (S.sharp.length > 60) S.sharp.shift(); }
+      if (S.frames % 3 === 0) S.stats.push([S.q.sharp, S.q.light, S.q.glare]);
+      if (!bad && S.pics.length < T.maxPics && S.pics.every(o => angle(o.dir, w.dir) >= (done(w.cell) ? T.sepDeg : o.view === w.cell ? 7 : 3.5))) { keep(tex, cam.width, cam.height, view, w, S.q); S.n[w.cell]++; S.rej[w.cell] = 0; S.why[w.cell] = ''; S.flash = t + 260; navigator.vibrate?.(25); map(); } } }
+    if (bad) { S.reasons[bad[0]] = (S.reasons[bad[0]] || 0) + 1; if (!done(w.cell) && bad[0] !== 'aim') { S.rej[w.cell]++; S.why[w.cell] = bad[1].split('.')[0]; if (S.rej[w.cell] === 14) map(); } }
+    if (S.shown !== w.cell) { S.shown = w.cell; map(); }
+  }
+  if (VIEWS.every((_, i) => done(i))) { S.t1 = performance.now(); show('done'); tell('Finished', 'ok', 'ok'); return; }
+  if (bad) tell(bad[1], bad[2], 'bad'); else { const [a, b] = nextMove(w); tell(a, b, t < S.flash ? 'ok' : ''); }
+}
+function scene(view, c) {
+  const vp = layer.getViewport(view); gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.viewport(vp.x, vp.y, vp.width, vp.height); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.useProgram(prog);
+  const V = view.transform.inverse.matrix, P = view.projectionMatrix, M = new Float32Array(16); for (let k = 0; k < 4; k++) { const q = mul(P, [V[k * 4], V[k * 4 + 1], V[k * 4 + 2], V[k * 4 + 3]]); M.set(q, k * 4); } gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'm'), false, M);
+  const r = S.r; if (S.stage === 'scan' || S.stage === 'miss' || S.stage === 'done') { for (let b = 0; b < 2; b++) for (let k = 0; k < 8; k++) { const i = b * 8 + k, a = S.a0 + k * TAU / 8, r0 = r + (b ? .012 : .045), r1 = r0 + .026, col = done(i) ? [.12, .72, .36, .85] : S.rej[i] >= 14 ? [.9, .22, .1, .85] : i === S.cell ? [1, .7, .1, .9] : [1, 1, 1, .4]; draw(band(c, r0, r1, a - .36, a + .36, .002), col, gl.TRIANGLE_STRIP); } }
+  else { draw(band(c, r, r + .008, 0, TAU, .002), [1, .7, .1, .95], gl.TRIANGLE_STRIP); if (S.stage === 'size') { draw(band(c, r, r + .004, 0, TAU, S.h), [1, .7, .1, .8], gl.TRIANGLE_STRIP); const v = []; for (let k = 0; k < 8; k++) { const s = Math.sin(k * TAU / 8) * r, q = Math.cos(k * TAU / 8) * r; v.push(c[0] + s, c[1], c[2] + q, c[0] + s, c[1] + S.h, c[2] + q); } draw(v, [1, .7, .1, .8], gl.LINES); } }
+}
+
+// ---------- screen ----------
+function tell(text, icon, kind) { const k = text + icon + kind; if (S.told === k) return; S.told = k; $('msg').textContent = text; $('icon').innerHTML = `<svg viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[icon] || ''}</svg>`; $('top').className = 'panel ' + kind; }
+function show(stage) { S.stage = stage; for (const [i, s] of [['pPlace', 'place'], ['pSize', 'size'], ['pScan', 'scan'], ['pMiss', 'miss'], ['pDone', 'done']]) $(i).hidden = s !== stage; $('cross').hidden = stage !== 'place'; }
+function map() {
+  const seg = (r0, r1, k) => { const a = k * TAU / 8, q = (r, d) => `${(Math.sin(a + d) * r).toFixed(1)} ${(Math.cos(a + d) * r).toFixed(1)}`; return `M${q(r0, -.35)}L${q(r1, -.35)}A${r1} ${r1} 0 0 0 ${q(r1, .35)}L${q(r0, .35)}A${r0} ${r0} 0 0 1 ${q(r0, -.35)}Z`; }, col = i => done(i) ? '#25b866' : S.rej[i] >= 14 ? '#ff5a3c' : '#ffffff' + ['30', '66', '99'][Math.min(2, S.n[i])], edge = i => i === S.shown ? 'stroke="#ffb21a" stroke-width="4"' : 'stroke="#fff" stroke-opacity=".5"';
+  let s = ''; for (let i = 0; i < 16; i++) s += `<path d="${i < 8 ? seg(42, 59, i) : seg(20, 38, i - 8)}" fill="${col(i)}" ${edge(i)}/>`; $('map').innerHTML = s + `<circle r="14" fill="${col(16)}" ${edge(16)}/>`; $('count').textContent = Math.floor(total() * 100) + '%'; const red = S.rej.findIndex((v, i) => v >= 14 && !done(i)); $('need').textContent = red >= 0 ? `Problem at ${VIEWS[red].toLowerCase()}: ${S.why[red].toLowerCase()}` : `${S.pics.length} pictures. Outer ring: from the side. Inner ring: higher up. Middle: top.`;
+}
+const dims = () => $('dims').textContent = `Put the object in the ring. The orange cage should just fit around it: ${Math.round(S.r * 200)} cm wide, ${Math.round(S.h * 100)} cm tall. Then stand in front of it.`;
+$('place').onclick = () => { if (!S.hit) return; S.c = S.hit; show('size'); tell('Put the object inside the ring', 'down', ''); dims(); };
+for (const [i, k, d, lo, hi] of [['rUp', 'r', .01, .03, .5], ['rDn', 'r', -.01, .03, .5], ['hUp', 'h', .02, .02, .8], ['hDn', 'h', -.02, .02, .8]]) $(i).onclick = () => { S[k] = Math.max(lo, Math.min(hi, +(S[k] + d).toFixed(3))); dims(); };
+$('again').onclick = () => { S.c = null; show('place'); };
+$('scan').onclick = () => { if (!S.last) return; const v = sub(S.last.p, S.c); S.a0 = Math.atan2(v[0], v[2]); S.t0 = performance.now(); show('scan'); map(); };
+$('finish').onclick = () => { const L = VIEWS.filter((_, i) => !done(i)); show('miss'); tell('Some sides are missing', 'stop', 'bad'); $('miss').innerHTML = `<ul>${L.map(v => `<li>${v}${S.why[VIEWS.indexOf(v)] ? ' (' + S.why[VIEWS.indexOf(v)].toLowerCase() + ')' : ''}</li>`).join('')}</ul>`; };
+$('back').onclick = () => { show('scan'); map(); }; $('stop').onclick = () => { S.stopped = true; S.t1 = performance.now(); session?.end(); };
+document.querySelectorAll('[data-drift]').forEach(b => b.onclick = () => { S.drift = b.dataset.drift; session?.end(); });
+$('ui').addEventListener('beforexrselect', e => e.preventDefault());
+
+// ---------- start and end ----------
+$('start').onclick = async () => {
+  $('start').disabled = true;
+  try {
+    fresh(); session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test', 'dom-overlay', 'camera-access'], domOverlay: { root: $('ui') } });
+    session.addEventListener('end', ended); setup(); await gl.makeXRCompatible(); layer = new XRWebGLLayer(session, gl); session.updateRenderState({ baseLayer: layer }); binding = new XRWebGLBinding(session, gl); space = await session.requestReferenceSpace('local'); hitSrc = await session.requestHitTestSource({ space: await session.requestReferenceSpace('viewer') });
+    $('home').hidden = $('result').hidden = true; $('ui').hidden = false; show('place'); session.requestAnimationFrame(frame);
+  } catch (e) { const s = session; session = null; if (s) { s.removeEventListener('end', ended); s.end().catch(() => {}); } $('ui').hidden = true; $('home').hidden = false; support(`The scan could not start: ${e.message || e.name}. Allow the camera, then try again.`, true); }
+};
+async function ended() {
+  session = null; hitSrc = null; $('ui').hidden = true; $('result').hidden = false; if (!S.t1) S.t1 = performance.now(); for (let i = 0; i < 40 && S.pics.some(p => !p.blob); i++) await new Promise(r => setTimeout(r, 100));
+  const L = VIEWS.filter((_, i) => !done(i)); $('rTitle').textContent = L.length ? 'Scan not complete' : 'Scan complete'; $('rText').textContent = L.length ? `${S.pics.length} pictures. Missing: ${L.join('; ')}.` : `${S.pics.length} pictures, all sides covered. The underside is not included.`; $('zip').disabled = !S.pics.length; $('zipMsg').textContent = '';
+  $('thumbs').innerHTML = ''; S.pics.filter((_, i) => i % Math.max(1, Math.ceil(S.pics.length / 12)) === 0).forEach(p => { if (!p.blob) return; const i = new Image(); i.src = URL.createObjectURL(p.blob); i.alt = VIEWS[p.view]; $('thumbs').append(i); }); $('rep').textContent = await report(); window.scrollTo(0, 0);
+}
+async function report() {
+  let d = ''; try { const h = await navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']); d = `${h.model || 'unknown model'}, Android ${h.platformVersion}`; } catch (e) { d = navigator.userAgent; } const mid = k => { const a = S.stats.map(s => s[k]).sort((x, y) => x - y); return a.length ? [a[a.length * .1 | 0], a[a.length >> 1], a[a.length * .9 | 0]].map(v => +v.toFixed(3)).join(' / ') : 'none'; }, sec = S.t0 ? Math.round((S.t1 - S.t0) / 1000) : 0;
+  return ['Object scan, test version 1', `Phone: ${d}`, `Camera picture: ${S.cam ? S.cam.join(' x ') : 'none'}`, `Finished: ${Math.floor(total() * 100)}%${S.stopped ? ', stopped by hand' : ''}`, `Pictures: ${S.pics.length}, time: ${sec} s`, `Object size set: ${Math.round(S.r * 200)} cm wide, ${Math.round(S.h * 100)} cm tall`, `Ring: ${S.drift}`, `Picture direction: ${S.vote < 0 ? 'flipped' : 'normal'}, votes ${S.vote}, changes ${S.flips}`, `Tracking lost: ${S.lost} of ${S.frames} frames`, `Warnings: ${Object.entries(S.reasons).map(([k, v]) => k + ' ' + v).join(', ') || 'none'}`, `Sharpness low/mid/high: ${mid(0)}`, `Light low/mid/high: ${mid(1)}`, `Glare low/mid/high: ${mid(2)}`, `Missing: ${VIEWS.filter((_, i) => !done(i)).join('; ') || 'nothing'}`].join('\n');
+}
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('rep').textContent); $('copy').textContent = 'Copied'; } catch (e) { getSelection().selectAllChildren($('rep')); $('copy').textContent = 'Hold the text to copy it'; } setTimeout(() => $('copy').textContent = 'Copy report', 2500); };
+$('new').onclick = () => { if (S.pics.length && !S.saved && !S.sure) { S.sure = true; $('new').textContent = 'Pictures not saved. Tap again to delete them'; return; } $('new').textContent = 'Scan again'; document.querySelectorAll('#thumbs img').forEach(i => URL.revokeObjectURL(i.src)); fresh(); $('result').hidden = true; $('home').hidden = false; $('start').disabled = false; };
+
+// ---------- zip ----------
+const CRC = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+async function zip(files) {
+  const E = new TextEncoder(), out = [], cen = []; let off = 0, size = 0;
+  for (const [name, data] of files) { const nm = E.encode(name), d = typeof data === 'string' ? E.encode(data) : new Uint8Array(await data.arrayBuffer()); let c = ~0; for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 255] ^ (c >>> 8); c = ~c >>> 0;
+    const head = z => { const b = new DataView(new ArrayBuffer(z ? 46 : 30)); let p = 0; const u4 = v => { b.setUint32(p, v, true); p += 4; }, u2 = v => { b.setUint16(p, v, true); p += 2; }; u4(z ? 0x02014b50 : 0x04034b50); if (z) u2(20); u2(20); u2(0x800); u2(0); u2(0); u2(0x5A21); u4(c); u4(d.length); u4(d.length); u2(nm.length); u2(0); if (z) { u2(0); u2(0); u2(0); u4(0); u4(off); } return b; };
+    const h = head(true); cen.push(h, nm); size += 46 + nm.length; out.push(head(false), nm, d); off += 30 + nm.length + d.length; }
+  const b = new DataView(new ArrayBuffer(22)); b.setUint32(0, 0x06054b50, true); b.setUint16(8, files.length, true); b.setUint16(10, files.length, true); b.setUint32(12, size, true); b.setUint32(16, off, true); return new Blob([...out, ...cen, b], { type: 'application/zip' });
+}
+$('zip').onclick = async () => { $('zipMsg').textContent = 'Preparing…'; const P = S.pics.filter(p => p.blob), meta = { app: 'object-scan', version: 1, note: 'pose is camera-to-world, column-major, metres, y up, camera looks along -z; cx and cy count from the top left', object: { centre: S.c, radius: S.r, height: S.h, front: S.a0 }, pictures: P.map(({ blob, dir, ...o }) => ({ ...o, view: VIEWS[o.view] })) }; const z = await zip([...P.map(p => ['images/' + p.name, p.blob]), ['scan.json', JSON.stringify(meta, null, 1)], ['report.txt', $('rep').textContent]]), d = new Date(), a = document.createElement('a'); a.href = URL.createObjectURL(z); a.download = `scan-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); S.saved = true; $('zipMsg').textContent = `${a.download}, ${(z.size / 1e6).toFixed(1)} MB. Look in your Downloads folder.`; };
+
+function support(t, warn) { $('support').textContent = t; $('support').hidden = !t; $('start').disabled = !!warn && !navigator.xr; }
+(async () => { if (!isSecureContext) return support('This page must be opened with https.', true); if (!navigator.xr) return support('This browser can’t do it. Open this page in Chrome on your Android phone.', true); const ok = await navigator.xr.isSessionSupported('immersive-ar').catch(() => false); if (ok) support(''); else { support('AR isn’t available here. Use Chrome on an Android phone with Google Play Services for AR.', true); $('start').disabled = true; } })();
+window.__scan = { get S() { return S; }, T, VIEWS };
+}
+</script></body></html>
