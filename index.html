@@ -22,25 +22,28 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f2f6;padding:12px;
 
 #cam{position:fixed;inset:0;background:#000}#cam video{width:100%;height:100%;object-fit:cover;display:block}
 #guide{position:absolute;left:13%;right:13%;top:20%;bottom:36%;border:3px dashed #fffc;border-radius:14px;pointer-events:none}#tap{position:absolute;width:74px;height:74px;margin:-37px;border:3px solid var(--go);border-radius:50%;pointer-events:none}
-input[type=range]{width:100%;height:36px;accent-color:#ffb21a}.chips{display:flex;gap:8px;flex-wrap:wrap}.chips span{padding:2px 9px;border-radius:99px;background:#ffffff22;font-size:15px}.chips .y{background:#1f9d55}.chips .n{background:#c2391c}#parts{display:grid;gap:8px}
+input[type=range]{width:100%;height:36px;accent-color:#ffb21a}button.sm{font-size:15px;padding:8px;flex:1;min-height:44px}.bar{height:14px;border-radius:9px;background:#ffffff2e;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#25b866}.chips{display:flex;gap:8px;flex-wrap:wrap}.chips span{padding:2px 9px;border-radius:99px;background:#ffffff22;font-size:15px}.chips .y{background:#1f9d55}.chips .n{background:#c2391c}#parts{display:grid;gap:8px}
 </style></head><body>
 
 <main class="page" id="home">
   <h1>Object scan</h1>
-  <p>Walk around an object with your phone. The page tells you what to do and takes the pictures by itself.</p>
-  <ol><li>Turn on a bright light. Don’t stand between the light and the object.</li><li>Put a newspaper or magazine on the table, and the object on top.</li><li>Leave space to walk all the way around it.</li><li>Shiny, clear or plain objects don’t work well. A printed box is a good first test.</li></ol>
+  <p>Film an object from all sides. No steps and no stopping. The page keeps the sharp pictures by itself.</p>
+  <button class="go" id="goTurn">I turn it in my hand</button>
+  <button class="go" id="goWalk">I walk around it</button>
   <p id="support" class="warn" role="status" hidden></p>
-  <button class="go" id="start">Open camera</button>
-  <p class="note">Test version 3: normal camera with autofocus. Pictures stay on this phone until you save them.</p>
+  <h2>For a good scan</h2>
+  <ol><li>Bright light, and not behind you.</li><li>In your hand: keep the phone still, turn the object slowly, and hold it by the edges.</li><li>Too big to hold: leave it where it is and walk around it slowly.</li><li>Glass, mirrors and plain smooth things don’t work well.</li></ol>
+  <p class="note">Test version 4: film mode. Pictures stay on this phone until you save them.</p>
 </main>
 
 <div id="cam" hidden><video id="v" playsinline muted></video><div id="guide"></div><div id="tap" hidden></div></div>
 <div id="ui" hidden>
   <div class="panel" id="top"><div id="say" role="status"><span id="icon"></span><span id="msg"></span></div></div>
   <div class="panel" id="bottom">
-    <div id="pAim" style="display:grid;gap:10px"><div class="chips" id="chips"></div><label id="fBox" hidden style="font-size:15px">Focus by hand: near to far<input type="range" id="focus"></label><div style="display:flex;gap:8px"><button id="auto" style="font-size:15px;padding:8px;flex:1;min-height:44px">Autofocus</button><button id="lens" style="font-size:15px;padding:8px;flex:1;min-height:44px" hidden>Other lens</button><button id="zoom" style="font-size:15px;padding:8px;flex:1;min-height:44px" hidden>Zoom 2×</button></div><button class="go" id="scan" disabled>Start here</button><button id="force" hidden style="min-height:40px;font-size:15px">Start anyway (for testing)</button></div>
-    <div id="pScan" hidden><div class="map"><svg id="map" viewBox="-62 -62 124 124" role="img" aria-label="Sides scanned so far"></svg><div style="display:grid;gap:8px"><div id="count">0%</div><div style="font-size:15px" id="need"></div><button id="finish">Finish</button></div></div></div>
-    <div id="pMiss" hidden style="display:grid;gap:10px"><h2>Not finished yet</h2><div id="miss" style="font-size:16px;max-height:34vh;overflow:auto"></div><div class="two"><button class="go" id="back">Keep scanning</button><button id="stop">Stop anyway</button></div></div>
+    <div id="pAim" style="display:grid;gap:10px"><div class="chips" id="chips"></div><label id="fBox" hidden style="font-size:15px">Focus by hand: near to far<input type="range" id="focus"></label><div style="display:flex;gap:8px"><button id="auto" class="sm">Autofocus</button><button id="lens" class="sm" hidden>Other lens</button><button id="zoom" class="sm" hidden>Zoom 2×</button></div><button class="go" id="scan">Start filming</button></div>
+    <div id="pScan" hidden><div class="map" id="walkBox"><svg id="map" viewBox="-62 -62 124 124" role="img" aria-label="Sides filmed so far"></svg><div><div id="count">0</div><div style="font-size:15px" id="need"></div></div></div><div id="turnBox" style="display:grid;gap:8px"><div style="display:flex;justify-content:space-between;font-size:16px"><span id="part"></span><b id="views"></b></div><div class="bar"><i id="fill"></i></div></div><button id="finish" style="width:100%;margin-top:12px">Finish</button></div>
+    <div id="pGrip" hidden style="display:grid;gap:10px"><h2>Now change your grip</h2><p>Hold the object somewhere else, so I can see the parts your fingers covered. Then show every side again.</p><div class="two"><button class="go" id="gripOk">Go on filming</button><button id="gripNo">Finish here</button></div></div>
+    <div id="pMiss" hidden style="display:grid;gap:10px"><h2>Not enough yet</h2><div id="miss" style="font-size:16px;max-height:34vh;overflow:auto"></div><div class="two"><button class="go" id="back">Keep filming</button><button id="stop">Stop anyway</button></div></div>
   </div>
 </div>
 
@@ -56,15 +59,15 @@ input[type=range]{width:100%;height:36px;accent-color:#ffb21a}.chips{display:fle
 (() => {
 'use strict';
 const $ = i => document.getElementById(i), TAU = Math.PI * 2, DEG = 180 / Math.PI;
-const T = { perView: 3, sepDeg: 9, maxPics: 130, tick: 220, spin: .5, steady: .3, dark: 62, glare: .2, soft: .55, lowDeg: 7, midDeg: 38, topDeg: 66, link: 20, feat: 260 };
+const T = { tick: 110, pick: 330, part: 45, walk: 70, max: 170, wide: 1440, dark: 62, glare: .2, soft: .5, topDeg: 66, midDeg: 38, spin: .9, ok: 28 };
 const SIDES = ['Front', 'Front right', 'Right', 'Back right', 'Back', 'Back left', 'Left', 'Front left'];
 const VIEWS = [...SIDES.map(s => s + ', from the side'), ...SIDES.map(s => s + ', from higher up'), 'Top, looking down'];
 const ICON = { left: '<path d="M30 8 12 23l18 15M12 23h28"/>', right: '<path d="m16 8 18 15-18 15M34 23H6"/>', up: '<path d="M8 30 23 12l15 18M23 12v28"/>', down: '<path d="m8 16 15 18 15-18M23 34V6"/>', ok: '<path d="m8 24 10 10 20-22"/>', stop: '<path d="M23 8v18M23 34v3"/>', look: '<circle cx="23" cy="23" r="13"/><path d="M23 4v10M23 32v10M4 23h10M32 23h10"/>' };
 let S, stream, track, caps = {}, lenses = [], lens = 0, running = false, lock = null, ori = null, sensor = null;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) * DEG, wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
-function fresh() { S = { stage: 'aim', a0: 0, pics: [], n: Array(17).fill(0), rej: Array(17).fill(0), why: Array(17).fill(''), sharp: [], reasons: {}, stats: [], links: [], t0: 0, t1: 0, last: null, lastTick: 0, spin: 0, dir: 1, cell: 0, flash: 0, stopped: false, forced: false, feat: 0, noOri: 0, taps: 0 }; }
+function fresh() { S = { mode: S?.mode || 'turn', stage: 'aim', a0: 0, pics: [], n: Array(17).fill(0), sharp: [], reasons: {}, stats: [], links: [], moves: [], spans: [], t0: 0, t1: 0, last: null, lastTick: 0, spin: 0, cell: 0, best: null, from: 0, prev: null, weak: 0, still: 0, part: 1, mark: 0, hold: 0, skipped: 0, focus: [], stopped: false }; }
 fresh();
-const done = i => S.n[i] >= T.perView, total = () => S.n.reduce((s, v) => s + Math.min(v, T.perView), 0) / (17 * T.perView);
+const done = i => S.n[i] >= 2, inPart = () => S.pics.length - S.mark;
 
 // ---------- picture checks (tested on real scans) ----------
 const PAIRS = (() => { let s = 12345; const r = () => (s = s * 16807 % 2147483647) / 2147483647, g = () => Math.max(-13, Math.min(13, Math.round((r() + r() + r() - 1.5) * 13))); return Array.from({ length: 256 }, () => [g(), g(), g(), g()]); })();
@@ -73,18 +76,20 @@ function blur3(g, w, h) { const t = new Float32Array(w * h), o = new Float32Arra
 function features(g, w, h, max = 900) {
   const b = blur3(g, w, h), n = w * h, xx = new Float32Array(n), yy = new Float32Array(n), xy = new Float32Array(n); for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) { const i = y * w + x, a = b[i + 1] - b[i - 1], c = b[i + w] - b[i - w]; xx[i] = a * a; yy[i] = c * c; xy[i] = a * c; }
   const A = blur3(xx, w, h), B = blur3(yy, w, h), C = blur3(xy, w, h), cell = 9, L = []; for (let cy = 18; cy < h - 18 - cell; cy += cell) for (let cx = 18; cx < w - 18 - cell; cx += cell) { let m = 0, k = 0; for (let y = cy; y < cy + cell; y++) for (let x = cx; x < cx + cell; x++) { const i = y * w + x, t = (A[i] + B[i]) / 2, e = t - Math.sqrt(((A[i] - B[i]) / 2) ** 2 + C[i] * C[i]); if (e > m) { m = e; k = i; } } if (m > 14) L.push([m, k]); }
-  L.sort((p, q) => q[0] - p[0]); L.length = Math.min(L.length, max); const F = { pt: L.map(([, k]) => [k % w, k / w | 0]), c: blur3(b, w, h), w }; F.d = describe(F, 0); return F;
+  L.sort((p, q) => q[0] - p[0]); L.length = Math.min(L.length, max); const F = { pt: L.map(([, k]) => [k % w, k / w | 0]), c: blur3(b, w, h), w }; F.d = describe(F); delete F.c; return F;
 }
-function describe({ pt, c, w }, turn) { // turn: how far the picture is rotated, in radians
-  const C = Math.cos(turn), S = Math.sin(turn), R = PAIRS.map(([a, b, x, y]) => [Math.round(a * S + b * C) * w + Math.round(a * C - b * S), Math.round(x * S + y * C) * w + Math.round(x * C - y * S)]), d = new Uint32Array(pt.length * 8);
-  pt.forEach(([x, y], j) => { const k = y * w + x; for (let q = 0; q < 256; q++) if (c[k + R[q][0]] < c[k + R[q][1]]) d[j * 8 + (q >> 5)] |= 1 << (q & 31); }); return d;
+function describe({ pt, c, w }) { const d = new Uint32Array(pt.length * 8); pt.forEach(([x, y], j) => { const k = y * w + x; for (let q = 0; q < 256; q++) { const p = PAIRS[q]; if (c[k + p[1] * w + p[0]] < c[k + p[3] * w + p[2]]) d[j * 8 + (q >> 5)] |= 1 << (q & 31); } }); return d; }
+// matched points between two pictures, as [x1, y1, x2, y2]
+function pairs(P, Q) {
+  const one = (F, G) => F.pt.map((_, i) => { let a = 999, b = 999, k = -1; for (let j = 0; j < G.pt.length; j++) { if (Math.abs(F.pt[i][0] - G.pt[j][0]) + Math.abs(F.pt[i][1] - G.pt[j][1]) > 260) continue; let s = 0; for (let q = 0; q < 8 && s < b; q++) s += bits(F.d[i * 8 + q] ^ G.d[j * 8 + q]); if (s < a) { b = a; a = s; k = j; } else if (s < b) b = s; } return a < 74 && a < .84 * b ? k : -1; }), f = one(P, Q), g = one(Q, P), M = []; f.forEach((j, i) => { if (j >= 0 && g[j] === i) M.push([...P.pt[i], ...Q.pt[j]]); }); return M;
+}
+// In hand mode the room stands still while the object turns: drop what moves like the room.
+function moved(P, Q, W, H, hand) {
+  let M = pairs(P, Q); const mid = a => { a = [...a].sort((x, y) => x - y); return a[a.length >> 1] || 0; }; let gx = 0, gy = 0;
+  if (hand) { const e = M.filter(m => m[0] < W * .16 || m[0] > W * .84 || m[1] < H * .16 || m[1] > H * .84); if (e.length > 7) { gx = mid(e.map(m => m[2] - m[0])); gy = mid(e.map(m => m[3] - m[1])); } M = M.filter(m => Math.hypot(m[2] - m[0] - gx, m[3] - m[1] - gy) > 2.6); }
+  const xs = M.map(m => m[2]).sort((a, b) => a - b), ys = M.map(m => m[3]).sort((a, b) => a - b), q = (a, p) => a[a.length * p | 0] || 0; return { n: M.length, move: mid(M.map(m => Math.hypot(m[2] - m[0] - gx, m[3] - m[1] - gy))) / W, span: M.length > 12 ? Math.max((q(xs, .95) - q(xs, .05)) / W, (q(ys, .95) - q(ys, .05)) / H) : 0 };
 }
 const bits = v => { v -= v >>> 1 & 0x55555555; v = (v & 0x33333333) + (v >>> 2 & 0x33333333); return ((v + (v >>> 4) & 0xF0F0F0F) * 0x1010101) >>> 24; };
-// how many points of one picture are found again, in a consistent place, in another
-function linked(P, Q) {
-  const one = (F, G) => F.pt.map((_, i) => { let a = 999, b = 999, k = -1; for (let j = 0; j < G.pt.length; j++) { let s = 0; for (let q = 0; q < 8 && s < b; q++) s += bits(F.d[i * 8 + q] ^ G.d[j * 8 + q]); if (s < a) { b = a; a = s; k = j; } else if (s < b) b = s; } return a < 72 && a < .82 * b ? k : -1; }); const f = one(P, Q), r = one(Q, P), M = []; f.forEach((j, i) => { if (j >= 0 && r[j] === i) M.push([...P.pt[i], ...Q.pt[j]]); }); if (M.length < 8) return 0;
-  let best = 0, s = 99; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647 * M.length | 0; for (let it = 0; it < 260; it++) { const [a, b, c] = [M[rnd()], M[rnd()], M[rnd()]], D = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (Math.abs(D) < 300) continue; const T = k => { const u = b[k] - a[k], v = c[k] - a[k], m = (u * (c[1] - a[1]) - v * (b[1] - a[1])) / D, n = (v * (b[0] - a[0]) - u * (c[0] - a[0])) / D; return [m, n, a[k] - m * a[0] - n * a[1]]; }, X = T(2), Y = T(3), z = X[0] * Y[1] - X[1] * Y[0]; if (z < .4 || z > 2.5) continue; let n = 0; for (const m of M) if (Math.hypot(X[0] * m[0] + X[1] * m[1] + X[2] - m[2], Y[0] * m[0] + Y[1] * m[1] + Y[2] - m[3]) < 11) n++; if (n > best) best = n; } return best;
-}
 // fine detail compared with grain, at full size: high = in focus and well lit
 function crisp(g, w, h) { const q = 16, v = []; for (let y = 1; y + q < h; y += q) for (let x = 1; x + q < w; x += q) { let s = 0; for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const k = (y + j) * w + x + i, l = 4 * g[k] - g[k - 1] - g[k + 1] - g[k - w] - g[k + w]; s += l * l; } v.push(Math.sqrt(s) / q); } v.sort((a, b) => a - b); return { detail: v[v.length * .92 | 0], grain: v[v.length * .15 | 0] }; }
 // ---------- end of picture checks ----------
@@ -96,18 +101,6 @@ function sense() {
   if ('RelativeOrientationSensor' in self) { try { sensor = new RelativeOrientationSensor({ frequency: 60, referenceFrame: 'device' }); sensor.onreading = () => { const [x, y, z, w] = sensor.quaternion; ori = { f: [-2 * (x * z + w * y), -2 * (y * z - w * x), -(1 - 2 * (x * x + y * y))], src: 'gyro' }; }; sensor.onerror = () => { sensor = null; euler(); }; sensor.start(); return; } catch (e) { sensor = null; } } euler();
 }
 function where(f) { const d = [-f[0], -f[1], -f[2]], el = Math.asin(Math.max(-1, Math.min(1, d[2]))) * DEG, az = wrap(Math.atan2(d[1], d[0]) - S.a0), k = ((Math.round(az / (TAU / 8)) % 8) + 8) % 8; return { el, az, k, dir: d, cell: el >= T.topDeg ? 16 : el >= T.midDeg ? 8 + k : k }; }
-// what to do next, once the picture itself is fine
-function nextMove(w) {
-  if (!done(w.cell)) return w.cell === 16 ? ['Good. Move the phone a little, still looking down', 'ok'] : [S.dir > 0 ? 'Good. Keep moving slowly to the right' : 'Good. Keep moving slowly to the left', S.dir > 0 ? 'right' : 'left'];
-  const band = w.cell === 16 ? 1 : w.cell >> 3, left = b => [0, 1, 2, 3, 4, 5, 6, 7].filter(k => !done(b * 8 + k));
-  for (const b of [band, 1 - band]) { const L = left(b); if (!L.length) continue;
-    const best = L.map(k => ({ k, a: wrap(k * TAU / 8 - w.az) })).sort((x, y) => Math.abs(x.a) - Math.abs(y.a) || y.a * S.dir - x.a * S.dir)[0];
-    if (w.cell === 16) return ['Lower the phone and look at it from the side', 'down'];
-    if (b !== band) return b ? ['Now raise the phone and look down at it', 'up'] : ['Now lower the phone, almost level with it', 'down'];
-    S.dir = best.a >= 0 ? 1 : -1; return [`Walk ${S.dir > 0 ? 'right' : 'left'} to the ${SIDES[best.k].toLowerCase()} side`, S.dir > 0 ? 'right' : 'left']; }
-  return ['Hold the phone above it, looking straight down', 'up'];
-}
-
 // ---------- camera ----------
 const src = () => window.__src || $('v'), size = () => { const s = src(); return [s.videoWidth || s.width, s.videoHeight || s.height]; };
 async function open(id) {
@@ -118,75 +111,75 @@ async function open(id) {
   if (!lenses.length) { const d = await navigator.mediaDevices.enumerateDevices().catch(() => []); lenses = d.filter(x => x.kind === 'videoinput' && /back|rear|environment/i.test(x.label)); const cur = track.getSettings?.().deviceId; lens = Math.max(0, lenses.findIndex(x => x.deviceId === cur)); } $('lens').hidden = lenses.length < 2;
 }
 const set = c => track?.applyConstraints?.({ advanced: [c] }).then(() => true).catch(() => false);
-const autofocus = () => caps.focusMode?.includes('continuous') ? set({ focusMode: 'continuous' }) : false;
-$('cam').onclick = async e => { const v = $('v'), W = v.clientWidth, H = v.clientHeight, [w, h] = size(), k = Math.max(W / w, H / h), x = (e.clientX - (W - w * k) / 2) / (w * k), y = (e.clientY - (H - h * k) / 2) / (h * k); const m = $('tap'); m.style.left = e.clientX + 'px'; m.style.top = e.clientY + 'px'; m.hidden = false; setTimeout(() => m.hidden = true, 900); S.taps++; S.sharp = []; if (caps.focusMode?.includes('single-shot')) await set({ pointsOfInterest: [{ x, y }], focusMode: 'single-shot' }) || await set({ focusMode: 'single-shot' }); else await autofocus(); };
+const autofocus = () => set({ focusMode: 'continuous' }), nap = ms => new Promise(r => setTimeout(r, ms)), dist = p => { const f = caps.focusDistance, lo = Math.max(f.min, .07), hi = Math.min(f.max, 2.5); return lo * Math.pow(hi / lo, p); };
+let sweeping = false;
+async function sweep(cx, cy) { // a website gets no tap-to-focus on many phones, so do it here
+  if (sweeping) return; if (!caps.focusDistance || !caps.focusMode?.includes('manual')) return autofocus(); sweeping = true; tell('Focusing. Hold still', 'look', ''); let b = [-1, 0]; const at = async p => { await set({ focusMode: 'manual', focusDistance: dist(p) }); await nap(window.__nap ?? 230); const v = look(cx, cy).detail; if (v > b[0]) b = [v, p]; };
+  for (let i = 0; i <= 7; i++) await at(i / 7); const c = b[1]; for (const d of [-.09, -.045, .045, .09]) if (c + d >= 0 && c + d <= 1) await at(c + d); await set({ focusMode: 'manual', focusDistance: dist(b[1]) }); $('focus').value = b[1] * 100; S.focus.push(+dist(b[1]).toFixed(2)); S.sharp = []; await nap(window.__nap ?? 200); sweeping = false; }
+$('cam').onclick = e => { if (S.stage !== 'aim') return; const v = $('v'), W = v.clientWidth, H = v.clientHeight, [w, h] = size(), k = Math.max(W / w, H / h), m = $('tap'); m.style.left = e.clientX + 'px'; m.style.top = e.clientY + 'px'; m.hidden = false; setTimeout(() => m.hidden = true, 1500); sweep((e.clientX - (W - w * k) / 2) / (w * k), (e.clientY - (H - h * k) / 2) / (h * k)); };
 $('auto').onclick = () => { S.sharp = []; autofocus(); };
-$('focus').oninput = () => { const f = caps.focusDistance, p = $('focus').value / 100, lo = Math.max(f.min, .05), hi = Math.min(f.max, 3); S.sharp = []; set({ focusMode: 'manual', focusDistance: lo * Math.pow(hi / lo, p) }); };
+$('focus').oninput = () => { S.sharp = []; set({ focusMode: 'manual', focusDistance: dist($('focus').value / 100) }); };
 $('zoom').onclick = async () => { const on = $('zoom').textContent.includes('2'); if (await set({ zoom: on ? 2 : Math.max(1, caps.zoom.min) })) $('zoom').textContent = on ? 'Zoom 1×' : 'Zoom 2×'; S.sharp = []; };
 $('lens').onclick = async () => { lens = (lens + 1) % lenses.length; S.sharp = []; await open(lenses[lens].deviceId).catch(() => open()); };
 
 // ---------- looking at one frame ----------
 const cv = {}; function grab(name, sx, sy, sw, sh, w, h) { const c = cv[name] || (cv[name] = document.createElement('canvas')); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.x || (c.x = c.getContext('2d', { willReadFrequently: true })); x.drawImage(src(), sx, sy, sw, sh, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; }
 const grey = d => { const g = new Float32Array(d.length / 4); for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = .299 * d[j] + .587 * d[j + 1] + .114 * d[j + 2]; return g; };
-function look() { const [w, h] = size(), z = Math.min(480, w, h), c = grab('mid', (w - z) >> 1, (h * .42 - z / 2) | 0, z, z, z, z), g = grey(c), q = crisp(g, z, z), a = grey(grab('all', 0, 0, w, h, 90, Math.round(90 * h / w))); let clip = 0; for (const v of g) if (v > 250) clip++; return { ...q, light: a.reduce((s, v) => s + v, 0) / a.length, glare: clip / g.length }; }
+function look(cx = .5, cy = .42) { const [w, h] = size(), z = Math.min(480, w, h), c = grab('mid', Math.max(0, Math.min(w - z, w * cx - z / 2)) | 0, Math.max(0, Math.min(h - z, h * cy - z / 2)) | 0, z, z, z, z), g = grey(c), q = crisp(g, z, z), a = grey(grab('all', 0, 0, w, h, 90, Math.round(90 * h / w))); let clip = 0; for (const v of g) if (v > 250) clip++; return { ...q, light: a.reduce((s, v) => s + v, 0) / a.length, glare: clip / g.length }; }
 function points() { const [w, h] = size(), W = 540, H = Math.round(540 * h / w); return features(grey(grab('pts', 0, 0, w, h, W, H)), W, H); }
-function judge(w, q) {
-  if (w && w.el < T.lowDeg) return ['low', 'Too low. Raise the phone and look down a little', 'up'];
-  if (S.spin > T.spin) return ['fast', 'Too fast. Slow down', 'stop'];
-  if (q.light < T.dark) return ['dark', 'Too dark. Turn on a light', 'stop']; if (q.glare > T.glare) return ['glare', 'Too bright or shiny. Move the lamp', 'stop'];
-  const r = [...S.sharp].sort((a, b) => a - b), ref = r[Math.floor(r.length * .7)]; if (r.length >= 6 && q.detail < T.soft * ref) return ['blur', 'Blurry. Hold still, or tap the object to focus', 'stop'];
-  return null;
+function problem(q) {
+  if (q.light < T.dark) return ['dark', 'Too dark. Turn on a light', 'stop']; if (q.glare > T.glare) return ['glare', 'Too bright or shiny. Move the light', 'stop'];
+  const a = [...S.sharp].sort((x, y) => x - y), ref = a[Math.floor(a.length * .7)]; if (a.length >= 10 && q.detail < T.soft * ref) return ['blur', S.mode === 'turn' ? 'Blurry. Turn it slower' : 'Blurry. Move slower', 'stop']; return null;
 }
-// a new picture must share enough points with a neighbour, or the 3D step will fail later
-function fits(w) {
-  const f = points(); S.feat = f.pt.length; if (f.pt.length < T.feat * .7) return { f, bad: ['plain', 'Not enough detail here. Add a newspaper or more light', 'stop'] };
-  if (!S.pics.length) return { f, n: null }; const near = S.pics.map(p => ({ p, a: angle(p.dir, w.dir) })).sort((x, y) => x.a - y.a).slice(0, 3); let n = 0; for (const { p } of near) { const roll = wrap(w.az - p.az) * Math.sin((w.el + p.el) / 2 / DEG); n = Math.max(n, linked(Math.abs(roll) > .12 ? { pt: f.pt, d: describe(f, roll) } : f, p.f)); if (n >= T.link * 2) break; } S.links.push(n);
-  return n >= T.link ? { f, n } : { f, n, bad: near[0].a > 15 ? ['step', 'Too big a step. Go back a little, then move slowly', 'stop'] : S.rej[w.cell] % 16 > 7 ? ['link', 'Still no match. Move a little closer to the last green side', 'look'] : ['link', 'This view doesn’t match the last one. Aim at the object and hold still', 'look'] };
-}
-function keep(w, q, f, n) { const [W, H] = size(), c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(src(), 0, 0, W, H); delete f.c; const pic = { view: w.cell, dir: w.dir, az: w.az, el: w.el, name: `${String(S.pics.length + 1).padStart(3, '0')}.jpg`, w: W, h: H, detail: +q.detail.toFixed(1), grain: +q.grain.toFixed(1), light: +q.light.toFixed(0), links: n, f, blob: null }; S.pics.push(pic); c.toBlob(b => { pic.blob = b; c.width = 1; }, 'image/jpeg', .9); }
-
-// ---------- loop ----------
+// ---------- filming: from every third of a second, keep the sharpest picture if it shows something new ----------
 function step(t) {
-  if (!running) return; const [vw] = size(); if (!vw) return;
-  if (ori) { if (S.last && t > S.last.t) { const dt = (t - S.last.t) / 1000, a = angle(ori.f, S.last.f) / DEG / dt, k = Math.min(1, dt * 9); S.spin = S.spin * (1 - k) + a * k; } S.last = { t, f: ori.f }; } else if (++S.noOri > 120) return tell('This phone’s motion sensor isn’t answering. Reload the page', 'stop', 'bad');
-  if (t - S.lastTick < T.tick || !ori) return; S.lastTick = t; const q = look();
-  frameUp();
-  if (S.stage === 'aim') { S.sharp.push(q.detail); if (S.sharp.length > 12) S.sharp.shift(); if (!S.tk || ++S.tk % 3 === 0) S.feat = points().pt.length; S.tk = S.tk || 1; const light = q.light >= T.dark, det = S.feat >= T.feat, gl = q.glare <= T.glare; $('chips').innerHTML = [['Light', light], ['Detail', det], ['No glare', gl]].map(([a, b]) => `<span class="${b ? 'y' : 'n'}">${a} ${b ? 'OK' : 'low'}</span>`).join('') + `<span>Sharpness ${q.detail.toFixed(0)}</span>`; const ok = light && det && gl; $('scan').disabled = !ok; $('force').hidden = ok; tell(!light ? 'Too dark. Turn on a light' : !det ? 'Too plain. Put a newspaper under the object' : !gl ? 'Too shiny or bright. Move the lamp' : 'Fill the frame with the object. Tap it to focus', ok ? 'look' : 'stop', ok ? '' : 'bad'); return; }
-  if (S.stage !== 'scan') return; const w = where(ori.f), prev = S.cell; S.cell = S.shown = w.cell; let bad = judge(w, q); if (!bad || bad[0] === 'blur') { S.sharp.push(q.detail); if (S.sharp.length > 40) S.sharp.shift(); } S.stats.push([q.detail, q.grain, q.light, q.glare]);
-  const free = S.pics.every(o => angle(o.dir, w.dir) >= (done(w.cell) ? T.sepDeg : o.view === w.cell ? (w.cell < 8 ? 7 : 4.5) : 3));
-  if (!bad && free && S.pics.length < T.maxPics) { if (S.spin > T.steady) bad = ['steady', 'Hold still for a moment', 'stop']; else { const r = fits(w); if (r.bad) bad = r.bad; else { keep(w, q, r.f, r.n); S.n[w.cell]++; S.rej[w.cell] = 0; S.why[w.cell] = ''; S.flash = t + 420; navigator.vibrate?.(25); } } }
-  if (bad) { S.reasons[bad[0]] = (S.reasons[bad[0]] || 0) + 1; if (!done(w.cell) && bad[0] !== 'steady') { S.rej[w.cell]++; S.why[w.cell] = bad[1].split('.')[0]; } } if (prev !== w.cell || bad || S.flash > t) map();
-  if (VIEWS.every((_, i) => done(i))) return end();
-  if (bad) tell(bad[1], bad[2], 'bad'); else { const [a, b] = nextMove(w); tell(a, b, t < S.flash ? 'ok' : ''); }
+  if (!running || sweeping) return; const [vw, vh] = size(); if (!vw) return;
+  if (ori) { if (S.last && t > S.last.t) { const dt = (t - S.last.t) / 1000, a = angle(ori.f, S.last.f) / DEG / dt, k = Math.min(1, dt * 9); S.spin = S.spin * (1 - k) + a * k; } S.last = { t, f: ori.f }; }
+  if (t - S.lastTick < T.tick) return; S.lastTick = t; frameUp(); const q = look(), turn = S.mode === 'turn'; let bad = problem(q); if (!bad || bad[0] === 'blur') { S.sharp.push(q.detail); if (S.sharp.length > 60) S.sharp.shift(); }
+  if (S.stage === 'aim') { $('chips').innerHTML = [['Light', q.light >= T.dark], ['No glare', q.glare <= T.glare]].map(([a, b]) => `<span class="${b ? 'y' : 'n'}">${a} ${b ? 'OK' : 'low'}</span>`).join('') + `<span>Sharpness ${q.detail.toFixed(0)}</span>`; if (bad && bad[0] !== 'blur') tell(bad[1], bad[2], 'bad'); else tell(turn ? 'Hold the object in the frame. Tap it to focus' : 'Fill the frame with the object. Tap it to focus', 'look', ''); return; }
+  if (S.stage !== 'scan') return; S.stats.push([q.detail, q.grain, q.light, q.glare]);
+  if (!S.best || q.detail > S.best.q.detail) { const c = cv.keep || (cv.keep = document.createElement('canvas')), k = Math.min(1, T.wide / Math.min(vw, vh)); c.width = Math.round(vw * k); c.height = Math.round(vh * k); c.getContext('2d').drawImage(src(), 0, 0, c.width, c.height); S.best = { q, f: ori?.f, bad }; }
+  if (!S.from) S.from = t; if (t - S.from < T.pick) return; S.from = t; const b = S.best; S.best = null; bad = b.bad;
+  if (!bad) { const W = 540, H = Math.round(540 * cv.keep.height / cv.keep.width), F = features(grey((x => { x.drawImage(cv.keep, 0, 0, W, H); return x.getImageData(0, 0, W, H).data; })(small(W, H))), W, H), m = S.prev ? moved(S.prev, F, W, H, turn) : null; S.pts = F.pt.length;
+    if (!turn && S.spin > T.spin) bad = ['fast', 'Too fast. Move slower', 'stop'];
+    else if (m && m.move < .012 && m.n < (turn ? 1e9 : 1) && turn && m.n < 40) { S.still++; if (S.still > 5) bad = ['still', 'Keep turning it slowly', 'right']; }
+    else if (m && !turn && m.move < .012) { S.still++; if (S.still > 5) bad = ['still', 'Keep walking around it', 'right']; }
+    else { S.still = 0; if (m) { S.links.push(m.n); S.moves.push(m.move); if (m.span) S.spans.push(m.span); S.weak = m.n < T.ok ? S.weak + 1 : 0; } store(b); S.prev = F; if (S.weak >= 2 || (turn && m && m.move > .085)) bad = ['fast', turn ? 'Too fast. Turn it slower' : 'Too fast. Move slower', 'stop']; else if (turn && S.spans.length > 6 && S.spans.slice(-6).every(v => v < .2)) bad = ['small', 'Hold the object closer to the phone', 'up']; } }
+  if (bad) { S.reasons[bad[0]] = (S.reasons[bad[0]] || 0) + 1; if (!['still', 'small'].includes(bad[0])) S.skipped++; S.hold = t + 900; tell(bad[1], bad[2], 'bad'); } else if (t > S.hold) tell(turn ? (S.pics.length % 24 < 12 ? 'Good. Keep turning it slowly' : 'Good. Show the top and bottom too') : walkTip(), turn ? 'right' : 'ok', '');
+  meter(); if (turn && S.part === 1 && inPart() >= T.part) { show('grip'); tell('Half done', 'ok', 'ok'); navigator.vibrate?.([60, 60, 60]); } else if ((turn && S.part === 2 && inPart() >= T.part && !S.full) || (!turn && !S.full && S.pics.length >= T.walk && !gaps().length)) { S.full = true; navigator.vibrate?.([60, 60, 60]); } if (S.full && !bad) tell('Enough. Press Finish, or film more', 'ok', 'ok'); if (S.pics.length >= T.max) end();
 }
+const small = (w, h) => { const c = cv.small || (cv.small = document.createElement('canvas')); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; c.x = null; } return c.x || (c.x = c.getContext('2d', { willReadFrequently: true })); };
+const gaps = () => [0, 1, 2, 3, 4, 5, 6, 7].filter(k => !done(k) && !done(k + 8)), walkTip = () => { const g = gaps(); if (S.pics.length > 25 && g.length && g.length < 6) return `Good. Still missing: ${g.map(k => SIDES[k].toLowerCase()).slice(0, 2).join(', ')}`; if (!g.length && !S.n.slice(8).some(v => v)) return 'Good. Now go around again from higher up'; return 'Good. Keep walking around it'; };
+function store(b) { const c = cv.keep, w = b.f ? where(b.f) : { cell: 0, dir: null }, pic = { view: w.cell, dir: w.dir, name: `${String(S.pics.length + 1).padStart(3, '0')}.jpg`, w: c.width, h: c.height, part: S.part, ms: Math.round(performance.now() - S.t0), detail: +b.q.detail.toFixed(1), light: Math.round(b.q.light), links: S.links.at(-1) ?? null, blob: null }; S.pics.push(pic); S.n[w.cell]++; cv.keep = null; c.toBlob(x => { pic.blob = x; c.width = 1; }, 'image/jpeg', .92); }
+function meter() { if (S.mode === 'turn') { $('part').textContent = S.part === 1 ? 'First grip' : 'Second grip'; $('views').textContent = `${S.pics.length} pictures`; $('fill').style.width = Math.min(100, 100 * inPart() / T.part) + '%'; } else map(); }
 const loop = t => { if (!running) return; step(t); requestAnimationFrame(loop); };
 
 // ---------- screen ----------
 function tell(text, icon, kind) { const k = text + icon + kind; if (S.told === k) return; S.told = k; $('msg').textContent = text; $('icon').innerHTML = `<svg viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[icon] || ''}</svg>`; $('top').className = 'panel ' + kind; }
-function show(stage) { S.stage = stage; for (const [i, s] of [['pAim', 'aim'], ['pScan', 'scan'], ['pMiss', 'miss']]) $(i).hidden = s !== stage; $('guide').hidden = stage === 'miss'; frameUp(); }
+function show(stage) { S.stage = stage; for (const [i, s] of [['pAim', 'aim'], ['pScan', 'scan'], ['pGrip', 'grip'], ['pMiss', 'miss']]) $(i).hidden = s !== stage; $('guide').hidden = stage !== 'aim'; $('turnBox').hidden = S.mode !== 'turn'; $('walkBox').hidden = S.mode === 'turn'; frameUp(); }
 const frameUp = () => { $('guide').style.top = $('top').offsetHeight + 26 + 'px'; $('guide').style.bottom = $('bottom').offsetHeight + 26 + 'px'; };
 function map() {
-  const seg = (r0, r1, k) => { const a = k * TAU / 8, q = (r, d) => `${(Math.sin(a + d) * r).toFixed(1)} ${(Math.cos(a + d) * r).toFixed(1)}`; return `M${q(r0, -.35)}L${q(r1, -.35)}A${r1} ${r1} 0 0 0 ${q(r1, .35)}L${q(r0, .35)}A${r0} ${r0} 0 0 1 ${q(r0, -.35)}Z`; }, col = i => done(i) ? '#25b866' : S.rej[i] >= 9 ? '#ff5a3c' : '#ffffff' + ['30', '66', '99'][Math.min(2, S.n[i])], edge = i => i === S.shown ? 'stroke="#ffb21a" stroke-width="4"' : 'stroke="#fff" stroke-opacity=".5"';
-  let s = ''; for (let i = 0; i < 16; i++) s += `<path d="${i < 8 ? seg(42, 59, i) : seg(20, 38, i - 8)}" fill="${col(i)}" ${edge(i)}/>`; $('map').innerHTML = s + `<circle r="14" fill="${col(16)}" ${edge(16)}/>`; $('count').textContent = Math.floor(total() * 100) + '%'; const red = S.rej.findIndex((v, i) => v >= 9 && !done(i)); $('need').textContent = red >= 0 ? `Problem at ${VIEWS[red].toLowerCase()}: ${S.why[red].toLowerCase()}` : `${S.pics.length} pictures. Outer ring: from the side. Inner ring: higher up. Middle: top.`;
+  const seg = (r0, r1, k) => { const a = k * TAU / 8, q = (r, d) => `${(Math.sin(a + d) * r).toFixed(1)} ${(Math.cos(a + d) * r).toFixed(1)}`; return `M${q(r0, -.35)}L${q(r1, -.35)}A${r1} ${r1} 0 0 0 ${q(r1, .35)}L${q(r0, .35)}A${r0} ${r0} 0 0 1 ${q(r0, -.35)}Z`; }, col = i => done(i) ? '#25b866' : S.n[i] ? '#ffffff88' : '#ffffff30'; const now = ori ? where(ori.f).cell : -1, edge = i => i === now ? 'stroke="#ffb21a" stroke-width="4"' : 'stroke="#fff" stroke-opacity=".5"';
+  let h = ''; for (let i = 0; i < 16; i++) h += `<path d="${i < 8 ? seg(42, 59, i) : seg(20, 38, i - 8)}" fill="${col(i)}" ${edge(i)}/>`; $('map').innerHTML = h + `<circle r="14" fill="${col(16)}" ${edge(16)}/>`; $('count').textContent = S.pics.length; $('need').textContent = 'pictures. Outer ring: from the side. Inner ring: from higher up.';
 }
-
-const begin = () => { if (!ori) return; const f = ori.f; S.a0 = Math.atan2(-f[1], -f[0]); S.t0 = performance.now(); show('scan'); map(); };
-$('scan').onclick = begin; $('force').onclick = () => { S.forced = true; begin(); };
-$('finish').onclick = () => { const L = VIEWS.filter((_, i) => !done(i)); show('miss'); tell('Some sides are missing', 'stop', 'bad'); $('miss').innerHTML = `<ul>${L.map(v => `<li>${v}${S.why[VIEWS.indexOf(v)] ? ' (' + S.why[VIEWS.indexOf(v)].toLowerCase() + ')' : ''}</li>`).join('')}</ul>`; };
-$('back').onclick = () => { show('scan'); map(); }; $('stop').onclick = () => { S.stopped = true; end(); };
+$('scan').onclick = () => { if (ori) S.a0 = Math.atan2(-ori.f[1], -ori.f[0]); S.t0 = performance.now(); show('scan'); meter(); };
+$('gripOk').onclick = () => { S.part = 2; S.mark = S.pics.length; S.prev = null; S.weak = 0; S.from = 0; S.best = null; show('scan'); meter(); }; $('gripNo').onclick = () => end();
+$('finish').onclick = () => { const L = S.mode === 'turn' ? (S.full ? [] : [S.part === 1 ? 'More of the first grip, then the second grip' : 'More of the second grip']) : [...gaps().map(k => SIDES[k]), ...(S.pics.length < T.walk ? [`More pictures: ${S.pics.length} of about ${T.walk}`] : [])]; if (!L.length) return end(); show('miss'); tell('Something is missing', 'stop', 'bad'); $('miss').innerHTML = `<ul>${L.map(v => `<li>${v}</li>`).join('')}</ul>`; };
+$('back').onclick = () => { S.from = 0; S.best = null; show('scan'); }; $('stop').onclick = () => { S.stopped = true; end(); };
 
 // ---------- start and end ----------
-$('start').onclick = async () => { $('start').disabled = true; $('support').hidden = true; try { fresh(); await open(); if (!ori && !sensor) sense(); $('home').hidden = true; $('cam').hidden = $('ui').hidden = false; show('aim'); running = true; lock = await navigator.wakeLock?.request('screen').catch(() => null); requestAnimationFrame(loop); } catch (e) { $('support').hidden = false; $('support').textContent = e.name === 'NotAllowedError' ? 'The camera is blocked. Tap the icon left of the web address, allow the camera, then try again.' : `The camera could not start: ${e.message || e.name}`; } $('start').disabled = false; };
+const go = async mode => { $('goTurn').disabled = $('goWalk').disabled = true; $('support').hidden = true; try { fresh(); S.mode = mode; await open(); if (!ori && !sensor) sense(); $('home').hidden = true; $('cam').hidden = $('ui').hidden = false; show('aim'); running = true; lock = await navigator.wakeLock?.request('screen').catch(() => null); requestAnimationFrame(loop); } catch (e) { $('support').hidden = false; $('support').textContent = e.name === 'NotAllowedError' ? 'The camera is blocked. Tap the icon left of the web address, allow the camera, then try again.' : `The camera could not start: ${e.message || e.name}`; } $('goTurn').disabled = $('goWalk').disabled = false; };
+$('goTurn').onclick = () => go('turn'); $('goWalk').onclick = () => go('walk');
 document.addEventListener('visibilitychange', async () => { if (!document.hidden && running) { await $('v').play().catch(() => {}); lock = await navigator.wakeLock?.request('screen').catch(() => null); } });
 async function end() {
   running = false; S.t1 = performance.now(); const info = track?.getSettings?.() || {}; let photo = ''; try { const c = await new ImageCapture(track).getPhotoCapabilities(); photo = `${c.imageWidth.max} x ${c.imageHeight.max}`; } catch (e) {} track?.stop(); lock?.release?.(); $('cam').hidden = $('ui').hidden = true; $('result').hidden = false; for (let i = 0; i < 80 && S.pics.some(p => !p.blob); i++) await new Promise(r => setTimeout(r, 100));
-  const L = VIEWS.filter((_, i) => !done(i)); $('rTitle').textContent = L.length ? 'Scan not complete' : 'Scan complete'; $('rText').textContent = L.length ? `${S.pics.length} pictures. Missing: ${L.join('; ')}.` : `${S.pics.length} pictures, all sides covered. The underside is not included.`;
+  $('rTitle').textContent = S.full ? 'Film complete' : 'Film stopped early'; $('rText').textContent = `${S.pics.length} sharp pictures kept.`;
   $('thumbs').innerHTML = ''; const P = S.pics.filter(p => p.blob); P.filter((_, i) => i % Math.max(1, Math.ceil(P.length / 12)) === 0).forEach(p => { const i = new Image(), a = document.createElement('a'); i.src = a.href = URL.createObjectURL(p.blob); a.target = '_blank'; i.alt = VIEWS[p.view]; a.append(i); $('thumbs').append(a); });
   $('rep').textContent = await report(info, photo); parts(P); scrollTo(0, 0);
 }
 async function report(s, photo) {
   let d = ''; try { const h = await navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']); d = `${h.model || 'unknown model'}, Android ${h.platformVersion}`; } catch (e) { d = navigator.userAgent; } const mid = (a, n = 1) => { a = [...a].sort((x, y) => x - y); return a.length ? [.1, .5, .9].map(p => a[a.length * p | 0].toFixed(n)).join(' / ') : 'none'; }, col = k => S.stats.map(x => x[k]);
-  return ['Object scan, test version 3', `Phone: ${d}`, `Picture size: ${S.pics[0] ? S.pics[0].w + ' x ' + S.pics[0].h : size().join(' x ')}, largest photo: ${photo || 'unknown'}`, `Lens: ${lenses.length} at the back, using ${track?.label || 'unknown'}, zoom ${s.zoom ?? 'unknown'}`, `Focus: modes ${caps.focusMode?.join('/') || 'none'}, now ${s.focusMode ?? 'unknown'}, by hand ${caps.focusDistance ? 'yes' : 'no'}, taps ${S.taps}`, `Motion sensor: ${ori?.src || 'none'}`, `Finished: ${Math.floor(total() * 100)}%${S.stopped ? ', stopped by hand' : ''}${S.forced ? ', started with a warning' : ''}`, `Pictures: ${S.pics.length}, time: ${S.t0 ? Math.round((S.t1 - S.t0) / 1000) : 0} s`, `Links low/mid/high: ${mid(S.links, 0)}, weak ${S.links.filter(v => v < T.link).length} of ${S.links.length}`, `Points now: ${S.feat}`, `Warnings: ${Object.entries(S.reasons).map(([k, v]) => k + ' ' + v).join(', ') || 'none'}`, `Detail low/mid/high: ${mid(col(0))}`, `Grain low/mid/high: ${mid(col(1))}`, `Light low/mid/high: ${mid(col(2), 0)}`, `Glare low/mid/high: ${mid(col(3), 3)}`, `Missing: ${VIEWS.filter((_, i) => !done(i)).join('; ') || 'nothing'}`].join('\n');
+  return ['Object scan, test version 4', `Mode: ${S.mode === 'turn' ? 'turning it in the hand' : 'walking around it'}`, `Phone: ${d}`, `Camera: ${size().join(' x ')}, saved at ${S.pics[0] ? S.pics[0].w + ' x ' + S.pics[0].h : 'none'}, ${track?.label || 'unknown'}, zoom ${s.zoom ?? 'unknown'}`, `Focus: modes ${caps.focusMode?.join('/') || 'none'}, now ${s.focusMode ?? 'unknown'}, found at ${S.focus.join(', ') || 'none'} m`, `Finished: ${S.full ? 'yes' : 'no'}${S.stopped ? ', stopped by hand' : ''}`, `Pictures: ${S.pics.length} (${S.pics.filter(p => p.part === 1).length} + ${S.pics.filter(p => p.part === 2).length}), skipped ${S.skipped}, time: ${S.t0 ? Math.round((S.t1 - S.t0) / 1000) : 0} s`, `Links low/mid/high: ${mid(S.links, 0)}, weak ${S.links.filter(v => v < T.ok).length} of ${S.links.length}`, `Movement low/mid/high: ${mid(S.moves, 3)}`, `Object size in picture: ${mid(S.spans, 2)}`, `Warnings: ${Object.entries(S.reasons).map(([k, v]) => k + ' ' + v).join(', ') || 'none'}`, `Detail low/mid/high: ${mid(col(0))}`, `Grain low/mid/high: ${mid(col(1))}`, `Light low/mid/high: ${mid(col(2), 0)}`, `Glare low/mid/high: ${mid(col(3), 3)}`].join('\n');
 }
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('rep').textContent); $('copy').textContent = 'Copied'; } catch (e) { getSelection().selectAllChildren($('rep')); $('copy').textContent = 'Hold the text to copy it'; } setTimeout(() => $('copy').textContent = 'Copy report', 2500); };
 $('new').onclick = () => { if (S.pics.length && !S.saved && !S.sure) { S.sure = true; $('new').textContent = 'Pictures not saved. Tap again to delete them'; return; } $('new').textContent = 'Scan again'; document.querySelectorAll('#thumbs img').forEach(i => URL.revokeObjectURL(i.src)); fresh(); $('result').hidden = true; $('home').hidden = false; };
@@ -201,10 +194,10 @@ async function zip(files) {
   const b = new DataView(new ArrayBuffer(22)); b.setUint32(0, 0x06054b50, true); b.setUint16(8, files.length, true); b.setUint16(10, files.length, true); b.setUint32(12, size, true); b.setUint32(16, off, true); return new Blob([...out, ...cen, b], { type: 'application/zip' });
 }
 function parts(P) {
-  const G = []; let b = 1e12; for (const p of P) { if (b + p.blob.size > 22e6) { G.push([]); b = 0; } G[G.length - 1].push(p); b += p.blob.size; } const d = new Date(), z = v => String(v).padStart(2, '0'), stamp = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}`, meta = JSON.stringify({ app: 'object-scan', version: 3, note: 'dir is the unit vector from the object to the phone, z up, from the motion sensor', front: S.a0, pictures: P.map(({ blob, f, ...o }) => ({ ...o, view: VIEWS[o.view] })) }, null, 1), rep = $('rep').textContent; $('parts').innerHTML = ''; $('zipMsg').textContent = '';
+  const G = []; let b = 1e12; for (const p of P) { if (b + p.blob.size > 22e6) { G.push([]); b = 0; } G[G.length - 1].push(p); b += p.blob.size; } const d = new Date(), z = v => String(v).padStart(2, '0'), stamp = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}`, meta = JSON.stringify({ app: 'object-scan', version: 4, mode: S.mode, note: 'dir is the unit vector from the object to the phone, z up, from the motion sensor', front: S.a0, pictures: P.map(({ blob, ...o }) => ({ ...o, view: VIEWS[o.view] })) }, null, 1), rep = $('rep').textContent; $('parts').innerHTML = ''; $('zipMsg').textContent = '';
   G.forEach((g, i) => { const e = document.createElement('button'); e.className = 'go'; const mb = g.reduce((s, p) => s + p.blob.size, 0) / 1e6; e.textContent = `Save part ${i + 1} of ${G.length} (${mb.toFixed(0)} MB)`; e.onclick = async () => { e.disabled = true; $('zipMsg').textContent = 'Preparing…'; const f = await zip([...g.map(p => ['images/' + p.name, p.blob]), ...(i ? [] : [['scan.json', meta], ['report.txt', rep]])]), a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = `scan-${stamp}-part${i + 1}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); S.saved = true; e.disabled = false; e.className = ''; e.textContent = `Part ${i + 1} saved. Save again`; $('zipMsg').textContent = `${a.download} is in your Downloads folder.`; }; $('parts').append(e); });
 }
-if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) { $('support').hidden = false; $('support').textContent = 'This browser can’t open the camera here. Use Chrome on your Android phone.'; $('start').disabled = true; }
-window.__scan = { get S() { return S; }, T, step, begin, set ori(v) { ori = v; }, set running(v) { running = v; } };
+if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) { $('support').hidden = false; $('support').textContent = 'This browser can’t open the camera here. Use Chrome on your Android phone.'; $('goTurn').disabled = $('goWalk').disabled = true; }
+window.__scan = { get S() { return S; }, T, step, set ori(v) { ori = v; }, set running(v) { running = v; } };
 })();
 </script></body></html>
